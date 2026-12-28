@@ -3,6 +3,7 @@ package workers
 import (
 	"encoding/json"
 	"log"
+	"os"
 	"pet-management/database"
 	"pet-management/models"
 	"time"
@@ -17,12 +18,16 @@ type LocationMessage struct {
 }
 
 func StartLocationUpdateWorker() {
+	rabbitURL := os.Getenv("RABBIT_URL")
+	if rabbitURL == "" {
+		rabbitURL = "amqp://guest:guest@rabbitmq:5672/"
+	}
 	var conn *amqp.Connection
 	var err error
 
 	// 1. วนลูปพยายามเชื่อมต่อ RabbitMQ จนกว่าจะสำเร็จ
 	for {
-		conn, err = amqp.Dial("amqp://guest:guest@rabbitmq:5672/")
+		conn, err = amqp.Dial(rabbitURL)
 		if err == nil {
 			log.Println("✅ LocationWorker เชื่อมต่อ RabbitMQ สำเร็จแล้ว")
 			break // เชื่อมต่อสำเร็จ ออกจากลูป

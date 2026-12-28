@@ -2,6 +2,7 @@ package workers
 
 import (
 	"log"
+	"os"
 	"pet-management/database"
 	"pet-management/models"
 	"time" // <-- อย่าลืม import time
@@ -10,10 +11,14 @@ import (
 )
 
 func StartUserDeletedWorker() {
+	rabbitURL := os.Getenv("RABBIT_URL")
+	if rabbitURL == "" {
+		rabbitURL = "amqp://guest:guest@rabbitmq:5672/"
+	}
 	// 🌟 เพิ่มบรรทัดนี้เพื่อรอให้ RabbitMQ พร้อมทำงาน
 	time.Sleep(10 * time.Second)
 
-	conn, err := amqp.Dial("amqp://guest:guest@rabbitmq:5672/")
+	conn, err := amqp.Dial(rabbitURL)
 	if err != nil {
 		log.Printf("Worker: ไม่สามารถต่อ RabbitMQ ได้: %v", err)
 		return // จบการทำงานโดยไม่ทำให้แอปหลักพัง

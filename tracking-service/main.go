@@ -55,8 +55,12 @@ var db *sql.DB
 var petDB *sql.DB
 
 func initTracer(serviceName string) func(context.Context) error {
+	endpoint := os.Getenv("JAEGER_ENDPOINT")
+	if endpoint == "" {
+		endpoint = "jaeger:4318"
+	}
 	exporter, err := otlptracehttp.New(context.Background(),
-		otlptracehttp.WithEndpoint("jaeger:4318"),
+		otlptracehttp.WithEndpoint(endpoint),
 		otlptracehttp.WithInsecure(),
 	)
 	if err != nil {

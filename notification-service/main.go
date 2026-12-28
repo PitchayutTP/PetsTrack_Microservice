@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 
@@ -44,8 +45,12 @@ var tracer = otel.Tracer("notification-service")
 
 // --- Tracing Setup ---
 func initTracer(serviceName string) func(context.Context) error {
+	endpoint := os.Getenv("JAEGER_ENDPOINT")
+	if endpoint == "" {
+		endpoint = "jaeger:4318"
+	}
 	exporter, err := otlptracehttp.New(context.Background(),
-		otlptracehttp.WithEndpoint("jaeger:4318"),
+		otlptracehttp.WithEndpoint(endpoint),
 		otlptracehttp.WithInsecure(),
 	)
 	if err != nil {
@@ -163,16 +168,24 @@ func main() {
 	time.Sleep(15 * time.Second)
 	shutdown := initTracer("notification-service")
 	defer shutdown(context.Background())
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+	rabbitURL := os.Getenv("RABBIT_URL")
+	if rabbitURL == "" {
+		rabbitURL = "amqp://guest:guest@rabbitmq:5672/"
+	}
 
 	http.HandleFunc("/ws", handleConnections)
 	go func() {
-		log.Println("WebSocket Server running on :8080")
-		if err := http.ListenAndServe(":8080", nil); err != nil {
+		log.Printf("WebSocket Server running on :%s", port)
+		if err := http.ListenAndServe(":"+port, nil); err != nil {
 			log.Fatal(err)
 		}
 	}()
 
-	conn, err := amqp.Dial("amqp://guest:guest@rabbitmq:5672/")
+	conn, err := amqp.Dial(rabbitURL)
 	if err != nil {
 		log.Fatalf("Failed to open a channel (conn): %v", err)
 	}
