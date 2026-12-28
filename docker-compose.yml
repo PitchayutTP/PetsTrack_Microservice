@@ -5,6 +5,8 @@ services:
     container_name: pettrack-frontend
     ports:
       - "5173:80"
+    environment:
+      - API_GATEWAY_HOST=api-gateway
     depends_on:
       - api-gateway
     restart: unless-stopped

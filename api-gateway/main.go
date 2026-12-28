@@ -189,8 +189,12 @@ func main() {
 
 	r := gin.Default()
 
+	allowedOrigins := []string{"http://localhost:5173", "http://127.0.0.1:5173"}
+	if frontendOrigin := os.Getenv("FRONTEND_ORIGIN"); frontendOrigin != "" {
+		allowedOrigins = append(allowedOrigins, frontendOrigin)
+	}
 	r.Use(cors.New(cors.Config{
-		AllowOrigins:     []string{"http://localhost:5173", "http://127.0.0.1:5173"},
+		AllowOrigins:     allowedOrigins,
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization"},
 		ExposeHeaders:    []string{"Content-Length"},
@@ -203,7 +207,10 @@ func main() {
 	authServiceURL := os.Getenv("AUTH_SERVICE_URL")
 	petServiceURL := os.Getenv("PET_SERVICE_URL")
 	trackingServiceURL := os.Getenv("TRACKING_SERVICE_URL")
-	notiServiceURL := "http://notification-service:8080"
+	notiServiceURL := os.Getenv("NOTIFICATION_SERVICE_URL")
+	if notiServiceURL == "" {
+		notiServiceURL = "http://notification-service:8080"
+	}
 
 	// 1. Auth Group
 	authGroup := r.Group("/user")
