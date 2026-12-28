@@ -52,6 +52,7 @@ type LocationPayload struct {
 
 var rmqChannel *amqp.Channel
 var db *sql.DB
+var petDB *sql.DB
 
 func initTracer(serviceName string) func(context.Context) error {
 	exporter, err := otlptracehttp.New(context.Background(),
@@ -115,6 +116,15 @@ func main() {
 	// ตรวจสอบการเชื่อมต่อ
 	if err = db.Ping(); err != nil {
 		log.Fatalf("ฐานข้อมูลไม่ตอบสนอง: %v", err)
+	}
+
+	petDB, err = sql.Open("postgres", os.Getenv("PET_DB_DSN"))
+	if err != nil {
+		log.Fatalf("ไม่สามารถเชื่อมต่อฐานข้อมูลสัตว์เลี้ยงได้: %v", err)
+	}
+	defer petDB.Close()
+	if err = petDB.Ping(); err != nil {
+		log.Fatalf("ฐานข้อมูลสัตว์เลี้ยงไม่ตอบสนอง: %v", err)
 	}
 
 	// สร้างตารางอัตโนมัติ
@@ -235,6 +245,22 @@ func handleLocation(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		http.Error(w, "รูปแบบข้อมูลไม่ถูกต้อง", http.StatusBadRequest)
 		return
+	}
+
+	if payload.PetID <= 0 {
+		ownerID := r.Header.Get("X-User-Id")
+		if ownerID == "" {
+			http.Error(w, "ต้องระบุเจ้าของ tracker", http.StatusBadRequest)
+			return
+		}
+		err = petDB.QueryRowContext(ctx,
+			"SELECT id FROM pets WHERE user_id = $1 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1",
+			ownerID).Scan(&payload.PetID)
+		if err != nil {
+			log.Printf("ไม่พบสัตว์เลี้ยงของเจ้าของ %s: %v", ownerID, err)
+			http.Error(w, "ไม่พบสัตว์เลี้ยงสำหรับ tracker นี้", http.StatusNotFound)
+			return
+		}
 	}
 
 	jsonData, _ := json.MarshalIndent(payload, "", "  ")

@@ -28,8 +28,7 @@
 
     <script>
         // 1. นำ URL จาก ngrok มาใส่ที่นี่ พร้อมต่อท้ายด้วย /location
-        const API_URL = "https://columbus-incongruous-smudgily.ngrok-free.dev/location";
-        const PET_ID = 1; // จำลอง ID ของสัตว์เลี้ยง
+        const API_URL = "https://refutative-whackier-jodi.ngrok-free.dev/location";
 
         function sendLocation() {
             if (!navigator.geolocation) {
@@ -56,7 +55,6 @@
                                 'X-User-Id': '1' // ใส่ ID ของเจ้าของ (Owner ID)
                             },
                             body: JSON.stringify({
-                                pet_id: PET_ID, // ตอนนี้จะเป็นเลข 1 ไม่ใช่ "dog_001"
                                 latitude: lat,
                                 longitude: lng
                             })
@@ -85,6 +83,7 @@
         }
 
         // เริ่มลูปส่งข้อมูลทุกๆ 5 วินาที (5000 มิลลิวินาที)
+        document.getElementById('status').innerText = "กำลังติดตามสัตว์เลี้ยงในบัญชี";
         setInterval(sendLocation, 5000);
         sendLocation(); // เรียกครั้งแรกทันทีที่เปิดหน้าเว็บ
     </script>

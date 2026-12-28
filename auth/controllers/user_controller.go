@@ -20,8 +20,8 @@ import (
 )
 
 func GetMe(c *gin.Context) {
-	userID, exists := c.Get("X-User-Id") // ได้มาจาก Middleware ของ Gateway
-	if !exists {
+	userID := c.GetHeader("X-User-Id") // ส่งต่อมาจาก API Gateway
+	if userID == "" {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
 		return
 	}
@@ -37,8 +37,8 @@ func GetMe(c *gin.Context) {
 
 // อัปเดตข้อมูลโปรไฟล์ (ไม่รวมรูป)
 func UpdateProfile(c *gin.Context) {
-	userID, exists := c.Get("X-User-Id")
-	if !exists {
+	userID := c.GetHeader("X-User-Id")
+	if userID == "" {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
 		return
 	}
@@ -74,8 +74,8 @@ func UpdateProfile(c *gin.Context) {
 
 // อัปโหลดรูปโปรไฟล์
 func UploadAvatar(c *gin.Context) {
-	userID, exists := c.Get("X-User-Id")
-	if !exists {
+	userID := c.GetHeader("X-User-Id")
+	if userID == "" {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
 		return
 	}

@@ -1,123 +1,50 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail, PawPrint } from 'lucide-react';
 
-function SignUp() {
-    const [email, setEmail] = useState(''); // ใช้ email แทน username
-    const [password, setPassword] = useState('');
-    const [confirmPassword, setConfirmPassword] = useState('');
-    const [error, setError] = useState('');
-    const [loading, setLoading] = useState(false);
-    const navigate = useNavigate();
+export default function SignUp() {
+  const navigate = useNavigate();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
-    // ในไฟล์ SignUp.jsx
-    const handleSignUp = async (e) => {
-        e.preventDefault();
-        setError('');
+  const submit = async (event) => {
+    event.preventDefault();
+    setError('');
+    if (password.length < 8) return setError('รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร');
+    if (password !== confirmPassword) return setError('รหัสผ่านทั้งสองช่องไม่ตรงกัน');
+    setLoading(true);
+    try {
+      const response = await fetch('/user/signup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), password }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || data.message || 'สมัครสมาชิกไม่สำเร็จ');
+      navigate('/login', { replace: true, state: { notice: 'สร้างบัญชีเรียบร้อยแล้ว เข้าสู่ระบบได้เลย' } });
+    } catch (err) {
+      setError(err.message || 'เชื่อมต่อระบบไม่ได้ ลองอีกครั้งนะ');
+    } finally {
+      setLoading(false);
+    }
+  };
 
-        // 🌟 1. เช็คความถูกต้องของรหัสผ่านก่อนเลย
-        if (password !== confirmPassword) {
-            setError('รหัสผ่าน และ ยืนยันรหัสผ่าน ไม่ตรงกัน');
-            return;
-        }
-
-        setLoading(true);
-
-        try {
-            // 🌟 2. ระบุ URL เต็มๆ ชี้ไปที่ API Gateway พอร์ต 8080 (หรือเปลี่ยนตามพอร์ตที่คุณใช้)
-            const response = await fetch('/user/signup', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    email: email,
-                    password: password
-                }),
-                credentials: 'include', // อย่าลืมใส่ตัวนี้ในทั้ง Sign Up และ Sign In เพื่อให้รับ Cookie ได้
-            });
-
-            // 🌟 3. ตรวจสอบสถานะก่อนค่อยอ่านข้อมูล
-            if (!response.ok) {
-                // พยายามอ่าน Error Message จาก Backend (ถ้าพังก็อ่านเป็น Text ธรรมดา)
-                let errorMsg = `Error ${response.status}`;
-                try {
-                    const errorData = await response.json();
-                    errorMsg = errorData.error || errorMsg;
-                } catch {
-                    errorMsg = "ระบบมีปัญหา (หรือหา API ไม่เจอ)";
-                }
-                throw new Error(errorMsg);
-            }
-
-            // ถ้าสถานะโอเค ค่อยอ่านข้อมูล
-            const data = await response.json();
-
-            // พาไปหน้า Login
-            navigate('/login');
-
-        } catch (err) {
-            setError(err.message);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    return (
-        <div className="min-h-screen bg-[#e8dcc8] flex items-center justify-center p-6">
-            <div className="bg-[#fefbea] rounded-3xl p-10 shadow-lg w-full max-w-lg space-y-8">
-                <div className="text-center pb-4 border-b border-slate-200">
-                    <h1 className="text-5xl font-extrabold text-slate-800">Sign Up</h1>
-                    <p className="text-xl text-slate-600">Create your account with email</p>
-                </div>
-
-                {error && <div className="p-4 rounded-xl bg-red-100 text-red-800 text-center text-sm font-bold">{error}</div>}
-
-                <form onSubmit={handleSignUp} className="space-y-5">
-                    <div className="space-y-1.5">
-                        <label className="text-sm font-semibold text-slate-700">Email Address</label>
-                        <input
-                            type="email"
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
-                            required
-                            className="w-full p-4 rounded-xl border border-slate-200 focus:ring-2 focus:ring-teal-300 outline-none"
-                            placeholder="example@email.com"
-                        />
-                    </div>
-                    <div className="space-y-1.5">
-                        <label className="text-sm font-semibold text-slate-700">Password</label>
-                        <input
-                            type="password"
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            required
-                            className="w-full p-4 rounded-xl border border-slate-200 focus:ring-2 focus:ring-teal-300 outline-none"
-                            placeholder="Minimum 6 characters"
-                        />
-                    </div>
-                    <div className="space-y-1.5">
-                        <label className="text-sm font-semibold text-slate-700">Confirm Password</label>
-                        <input
-                            type="password"
-                            value={confirmPassword}
-                            onChange={(e) => setConfirmPassword(e.target.value)}
-                            required
-                            className="w-full p-4 rounded-xl border border-slate-200 focus:ring-2 focus:ring-teal-300 outline-none"
-                        />
-                    </div>
-
-                    <button
-                        type="submit"
-                        disabled={loading}
-                        className="w-full p-4 rounded-full bg-teal-500 text-white font-bold text-lg hover:bg-teal-600 transition disabled:bg-teal-300"
-                    >
-                        {loading ? 'Processing...' : 'Register Account'}
-                    </button>
-                </form>
-                <div className="text-center pt-4 text-slate-600">
-                    Already have an account? <Link to="/login" className="text-teal-600 font-bold">Sign In</Link>
-                </div>
-            </div>
-        </div>
-    );
+  return (
+    <main className="auth-page"><section className="auth-card auth-card-signup">
+      <div className="auth-story auth-story-signup"><div className="auth-story-top"><span className="story-paw"><PawPrint size={20} /></span> PETS TRACK</div><div className="story-content"><div className="signup-illustration"><span>🐾</span><span>♡</span><span>🐕</span></div><p className="eyebrow">เริ่มต้นได้ง่าย ๆ</p><h2>ทุกการผจญภัย<br />มีเราอยู่ข้าง ๆ</h2><p className="story-copy">สร้างบัญชีเพื่อเริ่มบันทึกและติดตามเพื่อนตัวโปรด</p></div><div className="story-foot"><span className="online-dot" /> สมัครฟรี ใช้งานได้ทันที</div></div>
+      <div className="auth-form-wrap"><div className="auth-heading"><p className="eyebrow">ยินดีที่ได้รู้จัก</p><h1>สร้างบัญชีใหม่</h1><p>กรอกข้อมูลเพื่อเริ่มต้นใช้งาน PetsTrack</p></div>
+        {error && <div className="form-alert" role="alert">{error}</div>}
+        <form onSubmit={submit} className="form-stack">
+          <label className="field-label">อีเมล<span className="input-wrap"><Mail size={18} /><input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" required /></span></label>
+          <label className="field-label">รหัสผ่าน<span className="input-wrap"><LockKeyhole size={18} /><input type={showPassword ? 'text' : 'password'} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="อย่างน้อย 8 ตัวอักษร" minLength={8} required /><button type="button" className="input-action" aria-label={showPassword ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label>
+          <label className="field-label">ยืนยันรหัสผ่าน<span className="input-wrap"><LockKeyhole size={18} /><input type={showPassword ? 'text' : 'password'} autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="กรอกรหัสผ่านอีกครั้ง" required /></span></label>
+          <button className="button button-primary button-wide" type="submit" disabled={loading}>{loading ? 'กำลังสร้างบัญชี…' : <>สร้างบัญชี <ArrowRight size={17} /></>}</button>
+        </form><p className="auth-switch">มีบัญชีอยู่แล้ว? <Link to="/login">เข้าสู่ระบบ</Link></p>
+      </div>
+    </section></main>
+  );
 }
-
-export default SignUp;

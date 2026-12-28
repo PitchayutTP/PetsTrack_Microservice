@@ -1,50 +1,42 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, PawPrint, Save } from 'lucide-react';
+import { apiRequest } from '../lib/api';
 
-function EditPet() {
-    const { id } = useParams();
-    const navigate = useNavigate();
-    const [formData, setFormData] = useState({ name: '', type: '', breed: '' });
+export default function EditPet() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [form, setForm] = useState({ name: '', type: '', gender: '', age: '', weight: '' });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
 
-    useEffect(() => {
-        const load = async () => {
-            const token = localStorage.getItem('token');
-            const res = await fetch('/pets', { headers: { 'Authorization': `Bearer ${token}` } });
-            const data = await res.json();
-            const pet = data.find(p => p.ID === parseInt(id));
-            if (pet) setFormData({ name: pet.name, type: pet.type, breed: pet.breed });
-        };
-        load();
-    }, [id]);
+  useEffect(() => {
+    let active = true;
+    apiRequest(`/pets/${id}`)
+      .then((pet) => { if (active) setForm({ name: pet.name || '', type: pet.type || '', gender: pet.gender || '', age: pet.age || '', weight: pet.weight || '' }); })
+      .catch((err) => { if (active) setError(err.message || 'ไม่พบข้อมูลสัตว์เลี้ยง'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [id]);
 
-    const handleUpdate = async (e) => {
-        e.preventDefault();
-        const token = localStorage.getItem('token');
-        const res = await fetch(`/pets/${id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-            body: JSON.stringify(formData)
-        });
-        if (res.ok) {
-            alert("แก้ไขสำเร็จ");
-            navigate('/mypets');
-        }
-    };
+  const submit = async (event) => {
+    event.preventDefault();
+    setSaving(true);
+    setError('');
+    try {
+      await apiRequest(`/pets/${id}`, { method: 'PUT', body: JSON.stringify({ ...form, age: Number(form.age) || 0, weight: Number(form.weight) || 0 }) });
+      navigate('/mypets', { replace: true });
+    } catch (err) {
+      setError(err.message || 'บันทึกข้อมูลไม่สำเร็จ');
+    } finally {
+      setSaving(false);
+    }
+  };
 
-    return (
-        <div className="p-6 max-w-xl mx-auto">
-            <h2 className="text-2xl font-bold mb-6">แก้ไขข้อมูลสัตว์เลี้ยง</h2>
-            <form onSubmit={handleUpdate} className="space-y-4 bg-white p-6 rounded-2xl shadow border">
-                <input type="text" value={formData.name} required className="w-full p-3 border rounded-xl"
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })} />
-                <input type="text" value={formData.type} required className="w-full p-3 border rounded-xl"
-                    onChange={(e) => setFormData({ ...formData, type: e.target.value })} />
-                <input type="text" value={formData.breed} required className="w-full p-3 border rounded-xl"
-                    onChange={(e) => setFormData({ ...formData, breed: e.target.value })} />
-                <button type="submit" className="w-full py-3 bg-teal-600 text-white rounded-xl font-bold">ยืนยันการแก้ไข</button>
-            </form>
-        </div>
-    );
+  if (loading) return <main className="page-loading">กำลังโหลดข้อมูล…</main>;
+  if (error && !form.name) return <main className="page-shell"><div className="page-alert">{error}</div><Link to="/mypets" className="back-link"><ArrowLeft size={16} /> กลับไปสัตว์เลี้ยงของฉัน</Link></main>;
+
+  return <main className="page-shell form-page"><Link to="/mypets" className="back-link"><ArrowLeft size={16} /> กลับไปสัตว์เลี้ยงของฉัน</Link><section className="form-panel"><div className="form-panel-heading"><span className="form-panel-icon"><PawPrint size={22} /></span><div><p className="eyebrow">ปรับข้อมูลให้เป็นปัจจุบัน</p><h1>แก้ไขข้อมูลสัตว์เลี้ยง</h1><p>แก้รายละเอียดของ {form.name}</p></div></div>{error && <div className="page-alert">{error}</div>}<form onSubmit={submit} className="pet-form"><label className="field-label">ชื่อสัตว์เลี้ยง<span className="required-dot">*</span><input className="text-input" value={form.name} onChange={update('name')} required maxLength={80} /></label><div className="form-row"><label className="field-label">ประเภท<span className="required-dot">*</span><select className="text-input" value={form.type} onChange={update('type')} required><option value="" disabled>เลือกประเภท</option><option value="สุนัข">สุนัข</option><option value="แมว">แมว</option><option value="นก">นก</option><option value="กระต่าย">กระต่าย</option><option value="อื่น ๆ">อื่น ๆ</option></select></label><label className="field-label">เพศ<select className="text-input" value={form.gender} onChange={update('gender')}><option value="">ยังไม่ระบุ</option><option value="ผู้">ผู้</option><option value="เมีย">เมีย</option></select></label></div><div className="form-row"><label className="field-label">อายุ (ปี)<input className="text-input" type="number" min="0" max="100" value={form.age} onChange={update('age')} /></label><label className="field-label">น้ำหนัก (กก.)<input className="text-input" type="number" min="0" max="500" step="0.1" value={form.weight} onChange={update('weight')} /></label></div><div className="form-actions"><Link to="/mypets" className="button button-quiet">ยกเลิก</Link><button className="button button-primary" type="submit" disabled={saving}>{saving ? 'กำลังบันทึก…' : <><Save size={17} /> บันทึกการแก้ไข</>}</button></div></form></section></main>;
 }
-
-export default EditPet;

@@ -1,4 +1,14 @@
 services:
+  frontend:
+    build:
+      context: ./frontend-pettrack/pet-track
+    container_name: pettrack-frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - api-gateway
+    restart: unless-stopped
+
   postgres:
     image: postgres:15-alpine
     container_name: postgres
@@ -99,6 +109,7 @@ services:
       - RABBIT_URL=amqp://guest:guest@rabbitmq:5672/
       # อ้างอิง DB_USER และ DB_PASSWORD จากไฟล์ .env ของโปรเจกต์หลัก และต่อเข้า tracking_db
       - DB_DSN=host=postgres port=5432 user=${DB_USER} password=${DB_PASSWORD} dbname=tracking_db sslmode=disable
+      - PET_DB_DSN=host=postgres port=5432 user=${DB_USER} password=${DB_PASSWORD} dbname=pet_db sslmode=disable
     depends_on:
       - postgres
       - jaeger

@@ -1,5 +1,4 @@
-import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Navbar from './components/Navbar';
 import Overview from './pages/Overview';
@@ -8,35 +7,38 @@ import SignUp from './pages/SignUp';
 import MyPets from './pages/MyPets';
 import AddPet from './pages/AddPet';
 import EditPet from './pages/EditPet';
+import Profile from './pages/Profile';
 
-const ProtectedRoute = ({ children }) => {
-    const { user } = useAuth();
-    return user ? children : <Navigate to="/login" replace />;
-};
-
-const PublicRoute = ({ children }) => {
-    const { user } = useAuth();
-    return !user ? children : <Navigate to="/" replace />;
-};
-
-function App() {
-    return (
-        <AuthProvider>
-            <Router>
-                <Navbar />
-                <Routes>
-                    <Route path="/" element={<Overview />} />
-                    <Route path="/login" element={<PublicRoute><SignIn /></PublicRoute>} />
-                    <Route path="/signup" element={<PublicRoute><SignUp /></PublicRoute>} />
-
-                    {/* หน้าที่ต้องล็อกอิน */}
-                    <Route path="/mypets" element={<ProtectedRoute><MyPets /></ProtectedRoute>} />
-                    <Route path="/addpet" element={<ProtectedRoute><AddPet /></ProtectedRoute>} />
-                    <Route path="/editpet/:id" element={<ProtectedRoute><EditPet /></ProtectedRoute>} />
-                </Routes>
-            </Router>
-        </AuthProvider>
-    );
+function ProtectedRoute({ children }) {
+  const { user, loading } = useAuth();
+  if (loading) return <div className="page-loading">กำลังเตรียมบัญชีของคุณ…</div>;
+  return user ? children : <Navigate to="/login" replace />;
 }
 
-export default App;
+function PublicRoute({ children }) {
+  const { user, loading } = useAuth();
+  if (loading) return <div className="page-loading">กำลังเตรียมบัญชีของคุณ…</div>;
+  return user ? <Navigate to="/" replace /> : children;
+}
+
+function AppRoutes() {
+  return (
+    <BrowserRouter>
+      <Navbar />
+      <Routes>
+        <Route path="/login" element={<PublicRoute><SignIn /></PublicRoute>} />
+        <Route path="/signup" element={<PublicRoute><SignUp /></PublicRoute>} />
+        <Route path="/" element={<ProtectedRoute><Overview /></ProtectedRoute>} />
+        <Route path="/mypets" element={<ProtectedRoute><MyPets /></ProtectedRoute>} />
+        <Route path="/addpet" element={<ProtectedRoute><AddPet /></ProtectedRoute>} />
+        <Route path="/editpet/:id" element={<ProtectedRoute><EditPet /></ProtectedRoute>} />
+        <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </BrowserRouter>
+  );
+}
+
+export default function App() {
+  return <AuthProvider><AppRoutes /></AuthProvider>;
+}

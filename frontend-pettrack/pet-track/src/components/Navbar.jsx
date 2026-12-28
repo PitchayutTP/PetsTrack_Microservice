@@ -1,79 +1,48 @@
-import React from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Heart, LayoutDashboard, LogOut, Menu, PawPrint, UserRound, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
-function Navbar() {
-  const { user, logout } = useAuth(); // ดึงข้อมูล user จาก AuthContext
-  const navigate = useNavigate();
-  const location = useLocation();
+const navClass = ({ isActive }) => `nav-link${isActive ? ' nav-link-active' : ''}`;
 
-  const handleLogout = () => {
-    logout(); // เรียกฟังก์ชัน logout เพื่อล้างข้อมูลใน localStorage
-    navigate('/login');
+export default function Navbar() {
+  const { user, logout } = useAuth();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const navigate = useNavigate();
+
+  const signOut = () => {
+    logout();
+    setMenuOpen(false);
+    navigate('/login', { replace: true });
   };
 
   return (
-    <nav className="bg-white shadow-md p-4 flex justify-between items-center">
-
-      {/* ส่วนซ้าย: โลโก้ และ เมนูนำทาง */}
-      <div className="flex items-center gap-8">
-        <Link to="/" className="text-2xl font-bold text-blue-600">
-          PetsTrack
+    <header className="site-header">
+      <div className="nav-shell">
+        <Link to={user ? '/' : '/login'} className="brand" onClick={() => setMenuOpen(false)}>
+          <span className="brand-mark"><PawPrint size={21} strokeWidth={2.5} /></span>
+          <span>pets<span className="brand-accent">track</span></span>
         </Link>
 
         {user && (
-          <div className="hidden sm:flex gap-6 items-center pt-1">
-            <Link
-              to="/"
-              className={`pb-1 font-medium transition-colors ${location.pathname === '/'
-                ? 'text-blue-600 border-b-2 border-blue-600'
-                : 'text-gray-500 hover:text-blue-500'
-                }`}
-            >
-              Overview
-            </Link>
-            <Link
-              to="/mypets"
-              className={`pb-1 font-medium transition-colors ${location.pathname === '/mypets'
-                ? 'text-blue-600 border-b-2 border-blue-600'
-                : 'text-gray-500 hover:text-blue-500'
-                }`}
-            >
-              My Pets
-            </Link>
-          </div>
+          <nav className={`main-nav${menuOpen ? ' main-nav-open' : ''}`} aria-label="เมนูหลัก">
+            <NavLink to="/" end className={navClass} onClick={() => setMenuOpen(false)}><LayoutDashboard size={17} /> ภาพรวม</NavLink>
+            <NavLink to="/mypets" className={navClass} onClick={() => setMenuOpen(false)}><Heart size={17} /> สัตว์เลี้ยงของฉัน</NavLink>
+          </nav>
         )}
-      </div>
 
-      {/* เมนูด้านขวา: แสดงอีเมล และ ปุ่มออกจากระบบ */}
-      <div className="flex items-center gap-4">
-        {user ? (
-          <>
-            {/* แสดงเฉพาะอีเมลในรูปแบบข้อความธรรมดา (ไม่เป็น Link) */}
-            <span className="font-medium text-gray-700 py-2">
-              {user.email}
-            </span>
-
-            <button
-              onClick={handleLogout}
-              className="px-4 py-2 bg-red-500 text-white font-medium rounded hover:bg-red-600 transition-colors shadow-sm"
-            >
-              Logout
-            </button>
-          </>
-        ) : (
-          <>
-            <Link to="/login" className="px-4 py-2 text-blue-600 font-medium hover:text-blue-800 transition-colors">
-              Sign In
-            </Link>
-            <Link to="/signup" className="px-4 py-2 bg-blue-600 text-white font-medium rounded hover:bg-blue-700 transition-colors shadow-sm">
-              Sign Up
-            </Link>
-          </>
-        )}
+        <div className="nav-actions">
+          {user ? (
+            <>
+              <Link className="user-chip" to="/profile" title="โปรไฟล์"><span className="user-avatar">{(user.name || user.email || 'P').slice(0, 1).toUpperCase()}</span><span className="user-email">{user.name || user.email}</span><UserRound size={16} /></Link>
+              <button className="button button-quiet nav-logout" onClick={signOut}><LogOut size={16} /> ออกจากระบบ</button>
+              <button className="icon-button mobile-menu-toggle" aria-label={menuOpen ? 'ปิดเมนู' : 'เปิดเมนู'} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X /> : <Menu />}</button>
+            </>
+          ) : (
+            <><Link className="button button-quiet" to="/login">เข้าสู่ระบบ</Link><Link className="button button-primary" to="/signup">สร้างบัญชี</Link></>
+          )}
+        </div>
       </div>
-    </nav>
+    </header>
   );
 }
-
-export default Navbar;

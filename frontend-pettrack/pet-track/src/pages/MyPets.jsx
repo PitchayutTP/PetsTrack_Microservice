@@ -1,69 +1,49 @@
-import React, { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import PetListingCard from '../components/PetListingCard';
+import { AlertCircle, Edit3, Plus, Trash2, Weight } from 'lucide-react';
+import { apiRequest } from '../lib/api';
 
-function MyPets() {
-    const [pets, setPets] = useState([]);
-    const [loading, setLoading] = useState(true);
+export default function MyPets() {
+  const [pets, setPets] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [deleting, setDeleting] = useState(null);
 
-    const fetchPets = async () => {
-        try {
-            const token = localStorage.getItem('token');
-            const res = await fetch('/pets', {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            if (res.ok) {
-                const data = await res.json();
-                setPets(Array.isArray(data) ? data : []);
-            }
-        } catch (error) { console.error(error); }
-        finally { setLoading(false); }
-    };
+  const loadPets = useCallback(async () => {
+    setError('');
+    try {
+      const data = await apiRequest('/pets');
+      setPets(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setError(err.message || 'โหลดข้อมูลสัตว์เลี้ยงไม่สำเร็จ');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-    useEffect(() => { fetchPets(); }, []);
+  useEffect(() => { loadPets(); }, [loadPets]);
 
-    const handleDelete = async (petId) => {
-        if (!window.confirm("ต้องการลบสัตว์เลี้ยง?")) return;
-        try {
-            const token = localStorage.getItem('token');
-            const res = await fetch(`/pets/${petId}`, {
-                method: 'DELETE',
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            if (res.ok) {
-                setPets([]); // ลบแล้วปุ่มเพิ่มจะกลับมา
-                alert("ลบสำเร็จ");
-            }
-        } catch (e) { alert("ลบไม่สำเร็จ"); }
-    };
+  const removePet = async (pet) => {
+    if (!window.confirm(`ลบข้อมูล “${pet.name}” ใช่ไหม?`)) return;
+    setDeleting(pet.ID);
+    setError('');
+    try {
+      await apiRequest(`/pets/${pet.ID}`, { method: 'DELETE' });
+      setPets((current) => current.filter((item) => item.ID !== pet.ID));
+    } catch (err) {
+      setError(err.message || 'ลบข้อมูลไม่สำเร็จ');
+    } finally {
+      setDeleting(null);
+    }
+  };
 
-    if (loading) return <div className="p-10 text-center">กำลังโหลด...</div>;
+  if (loading) return <main className="page-loading">กำลังโหลดข้อมูลสัตว์เลี้ยง…</main>;
 
-    return (
-        <div className="p-6 max-w-4xl mx-auto">
-            <div className="flex justify-between items-center mb-8">
-                <h1 className="text-3xl font-bold">สัตว์เลี้ยงของฉัน</h1>
-                {/* แสดงปุ่มเพิ่ม เฉพาะตอนไม่มีสัตว์เลี้ยงเท่านั้น */}
-                {pets.length === 0 && (
-                    <Link to="/addpet" className="bg-blue-600 text-white px-6 py-2 rounded-xl font-bold shadow-lg">
-                        + เพิ่มสัตว์เลี้ยง
-                    </Link>
-                )}
-            </div>
-
-            {pets.length > 0 ? (
-                <div className="max-w-md">
-                    {pets.map((pet) => (
-                        <PetListingCard key={pet.ID} pet={pet} onDelete={() => handleDelete(pet.ID)} />
-                    ))}
-                </div>
-            ) : (
-                <div className="text-center py-20 bg-gray-50 rounded-3xl border-2 border-dashed">
-                    <p className="text-gray-500">ยังไม่มีข้อมูลสัตว์เลี้ยง</p>
-                </div>
-            )}
-        </div>
-    );
+  return (
+    <main className="page-shell">
+      <div className="page-heading"><div><p className="eyebrow">สมาชิกในครอบครัว</p><h1>สัตว์เลี้ยงของฉัน</h1><p>บัญชีนี้ติดตามสัตว์เลี้ยงได้ 1 ตัว จัดการข้อมูลและตำแหน่งได้ที่นี่</p></div>{pets.length === 0 && <Link to="/addpet" className="button button-primary"><Plus size={18} /> เพิ่มสัตว์เลี้ยง</Link>}</div>
+      {error && <div className="page-alert"><AlertCircle size={18} /> {error}</div>}
+      {pets.length ? <div className="pet-grid">{pets.map((pet) => <article className="pet-card" key={pet.ID}><div className="pet-card-top"><div className="pet-avatar">{(pet.name || '?').slice(0, 1).toUpperCase()}</div><span className="pet-id">PET #{String(pet.ID).padStart(3, '0')}</span></div><div className="pet-card-info"><h2>{pet.name}</h2><p>{[pet.type, pet.breed].filter(Boolean).join(' · ') || 'ยังไม่ได้ระบุประเภท'}</p></div><div className="pet-card-stats"><span>{pet.gender || 'ไม่ระบุเพศ'}</span><span>{pet.age ? `${pet.age} ปี` : 'ไม่ระบุอายุ'}</span><span><Weight size={14} /> {pet.weight ? `${pet.weight} กก.` : 'ไม่ระบุน้ำหนัก'}</span></div><div className="pet-card-actions"><Link to={`/editpet/${pet.ID}`} className="button button-secondary"><Edit3 size={16} /> แก้ไข</Link><button className="button button-danger-quiet" onClick={() => removePet(pet)} disabled={deleting === pet.ID}>{deleting === pet.ID ? 'กำลังลบ…' : <><Trash2 size={16} /> ลบ</>}</button></div></article>)}</div> : <section className="empty-state empty-state-compact"><span className="empty-icon"><Plus size={27} /></span><p className="eyebrow">เริ่มต้นดูแลให้ใกล้ขึ้น</p><h2>ยังไม่มีสัตว์เลี้ยงในบัญชี</h2><p>เพิ่มข้อมูลสัตว์เลี้ยงเพื่อเริ่มติดตามตำแหน่งและดูแลรายละเอียดได้ในที่เดียว</p><Link to="/addpet" className="button button-primary"><Plus size={18} /> เพิ่มสัตว์เลี้ยง</Link></section>}
+    </main>
+  );
 }
-
-export default MyPets;

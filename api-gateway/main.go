@@ -171,7 +171,9 @@ func RequireAuth(c *gin.Context) {
 			return
 		}
 		userID := claims["user_id"]
-		c.Request.Header.Set("X-User-Id", fmt.Sprintf("%v", userID))
+		userIDString := fmt.Sprintf("%v", userID)
+		c.Set("X-User-Id", userIDString)
+		c.Request.Header.Set("X-User-Id", userIDString)
 		c.Next()
 	} else {
 		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
@@ -206,7 +208,18 @@ func main() {
 	// 1. Auth Group
 	authGroup := r.Group("/user")
 	{
-		authGroup.Any("/*path", newProxy(authServiceURL, "auth-service"))
+		authProxy := newProxy(authServiceURL, "auth-service")
+		// Routes needed before a user has a token.
+		authGroup.Any("/signup", authProxy)
+		authGroup.Any("/login", authProxy)
+		authGroup.Any("/logout", authProxy)
+
+		// Profile routes require the gateway to validate the JWT and forward X-User-Id.
+		protectedAuthGroup := r.Group("/user")
+		protectedAuthGroup.Use(RequireAuth)
+		protectedAuthGroup.Any("/me", authProxy)
+		protectedAuthGroup.Any("/profile", authProxy)
+		protectedAuthGroup.Any("/profile/*path", authProxy)
 	}
 
 	// 2. Pets Group (ใช้ RequireAuth ครอบคลุมทั้งดึงข้อมูลและเพิ่มข้อมูล)

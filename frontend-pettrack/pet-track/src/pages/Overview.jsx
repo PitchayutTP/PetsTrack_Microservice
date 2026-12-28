@@ -1,163 +1,116 @@
-import React, { useState, useEffect } from 'react';
-import { MapContainer, TileLayer, Marker, Circle, useMapEvents } from 'react-leaflet';
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Activity, AlertCircle, Check, Copy, Crosshair, MapPin, PawPrint, Plus, Radio, ShieldCheck } from 'lucide-react';
+import { Circle, MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import markerIcon from 'leaflet/dist/images/marker-icon.png';
+import markerShadow from 'leaflet/dist/images/marker-shadow.png';
+import { apiRequest } from '../lib/api';
 
-// ส่วนช่วยจัดการการคลิกบนแผนที่เพื่อตั้งพิกัดวงกลม
-function MapEvents({ setFenceCenter }) {
-  useMapEvents({
-    click(e) {
-      setFenceCenter(e.latlng);
-    },
-  });
+const petIcon = L.icon({ iconUrl: markerIcon, shadowUrl: markerShadow, iconSize: [25, 41], iconAnchor: [12, 41] });
+const defaultCenter = [13.7563, 100.5018];
+
+function MapRecenter({ position }) {
+  const map = useMap();
+  useEffect(() => { if (position) map.setView(position, map.getZoom()); }, [map, position]);
+  return null;
+}
+
+function FencePicker({ onSelect }) {
+  useMapEvents({ click: (event) => onSelect(event.latlng) });
   return null;
 }
 
 function Overview() {
-  const [pet, setPet] = useState(null);
-  const [location, setLocation] = useState({ lat: 13.7563, lng: 100.5018 });
+  const [pets, setPets] = useState([]);
+  const [location, setLocation] = useState(null);
   const [fenceCenter, setFenceCenter] = useState(null);
   const [radius, setRadius] = useState(500);
-  const [isInZone, setIsInZone] = useState(true);
   const [loading, setLoading] = useState(true);
+  const [locationError, setLocationError] = useState('');
+  const [updatedAt, setUpdatedAt] = useState(null);
+  const [trackerCopied, setTrackerCopied] = useState(false);
 
-  // 1. ดึงข้อมูลสัตว์เลี้ยง
+  const pet = pets[0] || null;
+  const mapPosition = location ? [location.lat, location.lng] : defaultCenter;
+  const trackerUrl = 'https://refutative-whackier-jodi.ngrok-free.dev/';
+  const safe = location && fenceCenter
+    ? L.latLng(location.lat, location.lng).distanceTo(L.latLng(fenceCenter.lat, fenceCenter.lng)) <= radius
+    : null;
+
   useEffect(() => {
-    const fetchPetData = async () => {
-      try {
-        const token = localStorage.getItem('token');
-        const res = await fetch('/pets', {
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data && data.length > 0) {
-            setPet(data[0]); // ดึงตัวแรก (เพราะมีได้ตัวเดียว)
-          }
-        }
-      } catch (e) {
-        console.error("Fetch pet error:", e);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchPetData();
+    let active = true;
+    apiRequest('/pets')
+      .then((data) => {
+        if (!active) return;
+        const list = Array.isArray(data) ? data : [];
+        setPets(list);
+      })
+      .catch((error) => { if (active) setLocationError(error.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, []);
 
-  // 2. ดึงพิกัดล่าสุด (Polling ทุก 5 วินาที)
-  useEffect(() => {
+  const fetchLocation = useCallback(async () => {
     if (!pet) return;
+    try {
+      const data = await apiRequest(`/tracking/latest?pet_id=${pet.ID}`);
+      const next = { lat: Number(data.latitude), lng: Number(data.longitude) };
+      if (!Number.isFinite(next.lat) || !Number.isFinite(next.lng)) throw new Error('พิกัดที่ได้รับไม่ถูกต้อง');
+      setLocation(next);
+      setUpdatedAt(new Date());
+      setLocationError('');
+    } catch (error) {
+      setLocationError(error.message.includes('404') || error.message.includes('no data')
+        ? 'ยังไม่มีพิกัดของสัตว์เลี้ยงตัวนี้ ส่งตำแหน่งจากมือถือก่อนนะ'
+        : error.message);
+    }
+  }, [pet]);
 
-    const fetchLocation = async () => {
-      try {
-        const res = await fetch(`/tracking/latest?pet_id=${pet.ID}`);
-        if (res.ok) {
-          const data = await res.json();
-          const newLoc = { lat: data.latitude, lng: data.longitude };
-          setLocation(newLoc);
+  const copyTrackerLink = async () => {
+    try {
+      await navigator.clipboard.writeText(trackerUrl);
+      setTrackerCopied(true);
+      window.setTimeout(() => setTrackerCopied(false), 2500);
+    } catch {
+      setLocationError('คัดลอกลิงก์ไม่ได้ ลองเปิด tracker จากปุ่มด้านล่างแทน');
+    }
+  };
 
-          // ตรวจสอบ Geofence
-          if (fenceCenter) {
-            const petLatLng = L.latLng(newLoc.lat, newLoc.lng);
-            const centerLatLng = L.latLng(fenceCenter.lat, fenceCenter.lng);
-            const distance = petLatLng.distanceTo(centerLatLng);
-            setIsInZone(distance <= radius);
-          }
-        }
-      } catch (e) {
-        console.error("Update location fail:", e);
-      }
-    };
-
+  useEffect(() => {
+    setLocation(null);
+    setUpdatedAt(null);
+    if (!pet) return undefined;
     fetchLocation();
-    const interval = setInterval(fetchLocation, 5000);
-    return () => clearInterval(interval);
-  }, [pet, fenceCenter, radius]);
+    const timer = window.setInterval(fetchLocation, 5000);
+    return () => window.clearInterval(timer);
+  }, [pet, fetchLocation]);
 
-  if (loading) return <div className="p-10 text-center">กำลังโหลดข้อมูล...</div>;
-
-  if (!pet) {
-    return (
-      <div className="p-10 text-center">
-        <h2 className="text-2xl font-bold text-slate-400">ไม่พบข้อมูลสัตว์เลี้ยง</h2>
-        <p className="mt-2 text-slate-500">กรุณาเพิ่มสัตว์เลี้ยงที่หน้า "สัตว์เลี้ยงของฉัน" ก่อนครับ</p>
-      </div>
-    );
-  }
+  if (loading) return <main className="page-loading">กำลังโหลดข้อมูลสัตว์เลี้ยง…</main>;
+  if (locationError && !pets.length) return <main className="page-shell"><div className="page-alert"><AlertCircle size={19} /> {locationError}</div></main>;
+  if (!pets.length) return <main className="page-shell"><section className="empty-state"><span className="empty-icon"><PawPrint size={30} /></span><p className="eyebrow">เริ่มต้นติดตามเพื่อนตัวโปรด</p><h1>เพิ่มสัตว์เลี้ยงตัวแรกของคุณ</h1><p>เพิ่มข้อมูลสัตว์เลี้ยง แล้วเชื่อมตำแหน่งจากมือถือเพื่อดูบนแผนที่</p><Link to="/addpet" className="button button-primary"><Plus size={18} /> เพิ่มสัตว์เลี้ยง</Link></section></main>;
 
   return (
-    <div className="p-6 max-w-7xl mx-auto flex flex-col lg:flex-row gap-6">
-      {/* ฝั่งซ้าย: แผนที่ */}
-      <div className="flex-1 bg-white p-4 rounded-3xl shadow-sm border border-slate-100 flex flex-col min-h-[500px]">
-        <div className="flex justify-between items-center mb-4">
-          <h2 className="text-xl font-bold">แผนที่ติดตาม</h2>
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-medium">รัศมีปลอดภัย: {radius} ม.</span>
-            <input
-              type="range" min="100" max="2000" step="100"
-              value={radius} onChange={(e) => setRadius(Number(e.target.value))}
-              className="w-32 h-2 bg-blue-100 rounded-lg appearance-none cursor-pointer"
-            />
-          </div>
-        </div>
+    <main className="page-shell overview-shell">
+      <div className="page-heading overview-heading"><div><p className="eyebrow">ยินดีต้อนรับสู่บ้านของ {pet?.name || 'เพื่อนตัวโปรด'}</p><h1>ภาพรวมการติดตาม</h1><p>ตำแหน่งและสถานะล่าสุดของสัตว์เลี้ยงของคุณ</p></div></div>
 
-        <div className="flex-1 rounded-2xl overflow-hidden relative border border-slate-100">
-          <MapContainer center={[location.lat, location.lng]} zoom={15} style={{ height: '100%', width: '100%' }}>
-            <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-            <MapEvents setFenceCenter={setFenceCenter} />
-
-            <Marker position={[location.lat, location.lng]}>
-              {/* ใส่ Popup บอกชื่อสัตว์เลี้ยงบนหัวหมุด */}
-              <Marker position={[location.lat, location.lng]} />
-            </Marker>
-
-            {fenceCenter && (
-              <Circle
-                center={fenceCenter}
-                radius={radius}
-                pathOptions={{
-                  color: isInZone ? '#14b8a6' : '#ef4444',
-                  fillColor: isInZone ? '#14b8a6' : '#ef4444',
-                  fillOpacity: 0.2
-                }}
-              />
-            )}
-          </MapContainer>
-        </div>
-        <p className="mt-2 text-xs text-slate-400">* คลิกบนแผนที่เพื่อตั้งจุดกึ่งกลางโซนปลอดภัย</p>
+      <div className="summary-grid">
+        <article className="summary-card"><span className="summary-icon summary-icon-mint"><PawPrint size={19} /></span><div><span className="summary-label">สัตว์เลี้ยงที่ติดตาม</span><strong>{pet?.name}</strong><small>{pet?.type || 'เพื่อนตัวโปรด'}{pet?.breed ? ` · ${pet.breed}` : ''}</small></div></article>
+        <article className="summary-card"><span className="summary-icon summary-icon-blue"><Radio size={19} /></span><div><span className="summary-label">สัญญาณตำแหน่ง</span><strong className={location ? 'status-online' : 'status-muted'}>{location ? 'กำลังติดตาม' : 'รอพิกัด'}</strong><small>{updatedAt ? `อัปเดต ${updatedAt.toLocaleTimeString('th-TH')}` : 'ตรวจสอบทุก 5 วินาที'}</small></div></article>
+        <article className="summary-card"><span className={`summary-icon ${safe === false ? 'summary-icon-red' : 'summary-icon-amber'}`}><ShieldCheck size={19} /></span><div><span className="summary-label">โซนปลอดภัย</span><strong>{safe === null ? 'ยังไม่ได้ตั้งค่า' : safe ? 'อยู่ในโซน' : 'ออกนอกโซน'}</strong><small>{fenceCenter ? `รัศมี ${radius} เมตร` : 'คลิกบนแผนที่เพื่อตั้งโซน'}</small></div></article>
       </div>
 
-      {/* ฝั่งขวา: ข้อมูลสัตว์เลี้ยง */}
-      <div className="w-full lg:w-1/3 bg-white p-6 rounded-3xl shadow-sm border border-slate-100 flex flex-col items-center">
-        <div className="w-28 h-28 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center text-5xl font-bold mb-4 shadow-inner">
-          {pet.name.charAt(0)}
-        </div>
-        <h3 className="text-3xl font-bold text-slate-800">{pet.name}</h3>
-        <p className="text-slate-500 font-medium text-lg">{pet.type} • {pet.breed}</p>
+      <section className="dashboard-grid">
+        <article className="panel map-panel"><div className="panel-heading"><div><h2><MapPin size={19} /> แผนที่ติดตาม</h2><p>คลิกบนแผนที่เพื่อตั้งจุดกึ่งกลางโซนปลอดภัย</p></div><div className="radius-control"><label htmlFor="radius">รัศมี <strong>{radius} ม.</strong></label><input id="radius" type="range" min="100" max="2000" step="100" value={radius} onChange={(event) => setRadius(Number(event.target.value))} /></div></div>
+          <div className="map-frame"><MapContainer center={mapPosition} zoom={15} scrollWheelZoom style={{ height: '100%', width: '100%' }}><TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" /><FencePicker onSelect={setFenceCenter} /><MapRecenter position={location ? mapPosition : null} />{location && <Marker position={mapPosition} icon={petIcon}><Popup><strong>{pet?.name}</strong><br />{location.lat.toFixed(5)}, {location.lng.toFixed(5)}</Popup></Marker>}{fenceCenter && <Circle center={fenceCenter} radius={radius} pathOptions={{ color: safe === false ? '#dc6655' : '#4f9a83', fillColor: safe === false ? '#dc6655' : '#4f9a83', fillOpacity: 0.13 }} />}</MapContainer>{!location && <div className="map-empty"><span className="map-empty-icon"><Crosshair size={21} /></span><strong>ยังไม่มีตำแหน่งล่าสุด</strong><span>{locationError || 'รอข้อมูลจาก tracker บนมือถือ'}</span></div>}</div>
+          <div className="map-footer"><span><span className={`live-dot ${location ? '' : 'live-dot-idle'}`} /> {location ? 'ติดตามตำแหน่งอัตโนมัติ' : 'กำลังรอตำแหน่ง'}</span><button className="text-button" onClick={fetchLocation} disabled={!pet}>อัปเดตตอนนี้</button></div>
+        </article>
 
-        <div className="w-full mt-8 space-y-4">
-          <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
-            <p className="text-sm text-slate-400 uppercase tracking-wider font-bold">พิกัดปัจจุบัน</p>
-            <p className="text-xl font-mono font-bold text-slate-700 mt-1">
-              {location.lat.toFixed(5)}, {location.lng.toFixed(5)}
-            </p>
-          </div>
-
-          <div className={`p-4 rounded-2xl border transition-colors ${isInZone ? 'bg-teal-50 border-teal-100' : 'bg-red-50 border-red-100'}`}>
-            <p className="text-sm uppercase tracking-wider font-bold text-slate-400">สถานะพื้นที่</p>
-            <p className={`text-xl font-bold mt-1 ${isInZone ? 'text-teal-600' : 'text-red-600'}`}>
-              {fenceCenter ? (isInZone ? "🟢 อยู่ในโซนปลอดภัย" : "🔴 ออกนอกโซนปลอดภัย!") : "⚪ ยังไม่ได้ตั้งค่าโซน"}
-            </p>
-          </div>
-        </div>
-
-        <div className="mt-auto w-full pt-6">
-          <div className="text-xs text-center text-slate-300">
-            อัปเดตข้อมูลล่าสุดเมื่อ: {new Date().toLocaleTimeString()}
-          </div>
-        </div>
-      </div>
-    </div>
+        <aside className="panel pet-detail-panel"><div className="pet-portrait"><span>{(pet?.name || 'P').slice(0, 1).toUpperCase()}</span><span className="portrait-paw"><PawPrint size={16} /></span></div><p className="eyebrow">โปรไฟล์สัตว์เลี้ยง</p><h2>{pet?.name}</h2><p className="pet-subtitle">{[pet?.type, pet?.breed].filter(Boolean).join(' · ') || 'ยังไม่ได้ระบุประเภท'}</p><div className="pet-facts"><div><span>เพศ</span><strong>{pet?.gender || 'ยังไม่ระบุ'}</strong></div><div><span>อายุ</span><strong>{pet?.age ? `${pet.age} ปี` : 'ยังไม่ระบุ'}</strong></div><div><span>น้ำหนัก</span><strong>{pet?.weight ? `${pet.weight} กก.` : 'ยังไม่ระบุ'}</strong></div></div>{location && <div className="coordinate-box"><span>พิกัดล่าสุด</span><strong>{location.lat.toFixed(5)}, {location.lng.toFixed(5)}</strong></div>}<button className="button button-secondary button-wide" onClick={copyTrackerLink}>{trackerCopied ? <><Check size={16} /> คัดลอกลิงก์แล้ว</> : <><Copy size={16} /> คัดลอกลิงก์ tracker มือถือ</>}</button><a className="tracker-link-hint" href={trackerUrl} target="_blank" rel="noreferrer">เปิดหน้าส่งพิกัดมือถือ</a><Link to={`/editpet/${pet?.ID}`} className="button button-quiet button-wide">แก้ไขข้อมูล</Link><Link to="/mypets" className="button button-quiet button-wide">จัดการสัตว์เลี้ยง</Link></aside>
+      </section>
+      <footer className="page-footer"><Activity size={15} /> ข้อมูลตำแหน่งอัปเดตทุก 5 วินาที <span>·</span> PetsTrack</footer>
+    </main>
   );
 }
 
